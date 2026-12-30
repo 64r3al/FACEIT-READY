@@ -15,6 +15,10 @@ BG="#080D14"; SIDE="#0B121C"; PANEL="#101A27"; PANEL2="#142232"; LINE="#203247";
 GUIDES={
 "Windows":("Windows version","FACEIT's OS support policy can change. A local scan cannot see your account's enforcement wave.","Read the current FACEIT requirements. Do not reinstall Windows based on this result alone.",FAQ),
 "TPM 2.0":("Trusted Platform Module","TPM 2.0 provides hardware-backed measurements used by the secure boot and attestation chain.","Open tpm.msc. Confirm the TPM is ready and Specification Version is 2.0. If absent, check your exact motherboard manual for Intel PTT or AMD fTPM. Do not change firmware settings blindly.",FACEIT),
+"TPM Attestation":("TPM attestation readiness","FACEIT asks users to confirm TPM Attestation status in Windows TPM Management. A ready TPM does not prove attestation is ready.","Open tpm.msc and inspect Attestation status. Record the exact status or error; do not clear the TPM as a troubleshooting shortcut.",FACEIT),
+"TPM Storage":("TPM storage readiness","FACEIT asks users to confirm TPM Storage status separately from TPM readiness.","Open tpm.msc and inspect Storage status. Do not clear, initialize or reset the TPM without official, hardware-specific guidance and a recovery plan.",FACEIT),
+"System disk layout":("Windows system disk layout","UEFI boot and disk partition style are related but separate facts. Legacy/MBR conversions can create boot and recovery risks.","Review the reported partition style. Do not convert a disk as part of troubleshooting; verify backups, BitLocker recovery access and exact Microsoft instructions first.",FACEIT),
+"BitLocker status":("BitLocker protection","Firmware changes can trigger BitLocker recovery. The scanner never reads or stores recovery keys.","Before any firmware change, make sure you personally can access your BitLocker recovery key. Never share it in a diagnostic report.",FAQ),
 "UEFI":("UEFI boot mode","Secure Boot requires a supported UEFI boot configuration. Legacy boot and MBR disks can complicate conversion.","Open msinfo32 and check BIOS Mode. If Legacy, stop and verify the system disk layout before considering any conversion. Never run conversion commands blindly.",FACEIT),
 "Secure Boot":("Secure Boot","Secure Boot verifies trusted boot components and is a core FACEIT security requirement.","In msinfo32, check Secure Boot State. If Off, first confirm UEFI mode and consult the exact motherboard instructions. Keep BitLocker recovery information available before firmware changes.",FACEIT),
 "Virtualization":("CPU virtualization","Intel VT-x, VT-d, AMD SVM and AMD-Vi are distinct capabilities. One Windows flag cannot prove every firmware feature.","Check the CPU and motherboard manuals. Distinguish CPU virtualization from IOMMU. This app will not change BIOS settings.",IOMMU),
@@ -95,11 +99,11 @@ class App(QMainWindow):
   if self.scanner and self.scanner.isRunning():return
   self.scan.setEnabled(False); self.scan.setText("SCANNING  •  PLEASE WAIT"); self.connection.setText("●  SCAN IN PROGRESS"); self.scanner=Scanner(); self.scanner.success.connect(self.scanned); self.scanner.failure.connect(self.failed); self.scanner.start()
  def scanned(self,data):
-  self.data=data; self.scan.setEnabled(True); self.scan.setText("↻   Run scan again"); self.connection.setText("●  LOCAL SCAN COMPLETE"); checks=data.get("checks",{}); counts={s:sum(1 for x in checks.values() if x.get("status")==s) for s in ["PASS","FAIL","WARN","UNKNOWN"]}
+  self.data=data; self.scan.setEnabled(True); self.scan.setText("↻   Run scan again"); self.connection.setText("●  LOCAL SCAN COMPLETE"); checks=data.get("checks",{}); counts={s:sum(1 for x in checks.values() if x.get("status")==s) for s in ["PASS","FAIL","WARN","UNKNOWN","INFO"]}
   for k,val in counts.items():self.stats[k].setText(str(val))
-  self.summary.setText(f"{len(checks)} checks returned.\n\n{counts['PASS']} verified  •  {counts['FAIL']} issues  •  {counts['WARN']} review  •  {counts['UNKNOWN']} unknown.\n\nLocal estimate only; not FACEIT approval.")
+  self.summary.setText(f"{len(checks)} checks returned.\n\n{counts['PASS']} verified  •  {counts['FAIL']} issues  •  {counts['WARN']} review  •  {counts['UNKNOWN']} unknown  •  {counts['INFO']} informational.\n\nLocal estimate only; not FACEIT approval.")
   self.timestamp.setText("LAST SCAN  /  "+str(data.get("generated",datetime.now().isoformat()))); self.table.setRowCount(0)
-  for name in ["Windows","TPM 2.0","UEFI","Secure Boot","Virtualization","VBS","Memory Integrity","IOMMU / DMA","Motherboard","BIOS"]:
+  for name in checks.keys():
    x=checks.get(name)
    if not x:continue
    r=self.table.rowCount(); self.table.insertRow(r)
