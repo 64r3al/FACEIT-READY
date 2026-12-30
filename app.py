@@ -100,7 +100,8 @@ class App(QMainWindow):
   self.scan.setEnabled(False); self.scan.setText("SCANNING  •  PLEASE WAIT"); self.connection.setText("●  SCAN IN PROGRESS"); self.scanner=Scanner(); self.scanner.success.connect(self.scanned); self.scanner.failure.connect(self.failed); self.scanner.start()
  def scanned(self,data):
   self.data=data; self.scan.setEnabled(True); self.scan.setText("↻   Run scan again"); self.connection.setText("●  LOCAL SCAN COMPLETE"); checks=data.get("checks",{}); counts={s:sum(1 for x in checks.values() if x.get("status")==s) for s in ["PASS","FAIL","WARN","UNKNOWN","INFO"]}
-  for k,val in counts.items():self.stats[k].setText(str(val))
+  for k,val in counts.items():
+   if k in self.stats:self.stats[k].setText(str(val))
   self.summary.setText(f"{len(checks)} checks returned.\n\n{counts['PASS']} verified  •  {counts['FAIL']} issues  •  {counts['WARN']} review  •  {counts['UNKNOWN']} unknown  •  {counts['INFO']} informational.\n\nLocal estimate only; not FACEIT approval.")
   self.timestamp.setText("LAST SCAN  /  "+str(data.get("generated",datetime.now().isoformat()))); self.table.setRowCount(0)
   for name in checks.keys():
@@ -131,6 +132,8 @@ class App(QMainWindow):
   for k,val in d.get("system",{}).items():lines.append(f"- **{k}:** {val}")
   lines+=["","## Checks"]
   for k,val in d.get("checks",{}).items():lines.append(f"- **{k} — {val.get('status','UNKNOWN')}:** {val.get('detail','')}")
+  lines+=["","## Scanner limitations"]
+  for item in d.get("limitations",[]):lines.append(f"- {item}")
   lines+=["","## Safe AI request","Explain this report in plain language. Separate confirmed failures from warnings and unknowns. Give me safe, hardware-specific next steps. Do not recommend registry edits, driver removal, firmware flashing, boot conversion or BIOS changes without verifying exact hardware and official instructions. Identify findings that require FACEIT confirmation.","",f"- FACEIT setup: {FACEIT}",f"- FACEIT FAQ: {FAQ}",f"- IOMMU / DMA: {IOMMU}",f"- Project: {GITHUB}","","Created by IVX."]
   return "\n".join(lines)
  def export(self,kind):
