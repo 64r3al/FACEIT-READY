@@ -44,6 +44,18 @@ class UiSmokeTests(unittest.TestCase):
         self.assertEqual(report['system']['Windows'], 'Windows 11')
         self.assertEqual(self.window.data['system']['Computer'], 'PRIVATE-PC')
 
+    def test_check_search_filters_rows(self):
+        from PySide6.QtWidgets import QTableWidgetItem
+        self.window.table.setRowCount(2)
+        self.window.table.setColumnCount(3)
+        values = [('TPM 2.0', 'PASS', 'TPM is ready'), ('Secure Boot', 'WARN', 'Review firmware')]
+        for row, values_row in enumerate(values):
+            for col, value in enumerate(values_row):
+                self.window.table.setItem(row, col, QTableWidgetItem(value))
+        self.window.filter_checks('TPM')
+        self.assertFalse(self.window.table.isRowHidden(0))
+        self.assertTrue(self.window.table.isRowHidden(1))
+
     def test_user_can_opt_out_of_redaction(self):
         self.window.data = {'system': {'Computer': 'MY-PC'}, 'checks': {}, 'limitations': []}
         self.window.redact.setChecked(False)
