@@ -33,7 +33,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $raw = & ./scanner/scan.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Scanner process returned a non-zero exit code.' }
+          if (-not $?) { throw 'Scanner script returned an unsuccessful status.' }
           $report = ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
           if ($report.schema_version -ne 2) { throw 'Unexpected scanner schema version.' }
           if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Attestation')) { throw 'TPM Attestation result missing.' }
