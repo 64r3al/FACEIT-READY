@@ -15,7 +15,22 @@ IVX FACEIT READY inspects local Windows, firmware and hardware-security configur
 - HVCI / Memory Integrity status
 - IOMMU / DMA-protection evidence where Windows exposes it
 - Motherboard model and BIOS version/date
-- TXT/JSON report export
+- JSON diagnostic report export
+
+## Run from source
+
+1. Install Python 3.10+ for Windows.
+2. Double-click `RUN_IVX.bat`.
+3. Click **RUN FULL SYSTEM SCAN**.
+4. Export the report if you need help troubleshooting.
+
+Run as a normal user first. If Windows blocks a specific query, its result may be shown as unknown. Do not run random scripts as administrator just to turn an unknown result green.
+
+## Build a Windows application
+
+Double-click `BUILD_EXE.bat`. It installs PyInstaller and creates a standalone-folder build under `dist/IVX-FACEIT-READY/`. Keep the `_internal` folder and scanner resources with the executable when distributing the folder.
+
+The build must be performed on Windows for a Windows executable. The current build is an unpacked application folder; an installer/signing process can be added for a public release.
 
 ## Safety model
 
@@ -24,15 +39,6 @@ The scanner is intentionally read-only. It does not change BIOS/UEFI settings, e
 **Unknown is not the same as failed.** Windows cannot reliably expose every firmware-level IOMMU or TPM-attestation detail through a simple local query. Such checks are reported as unknown or informational rather than guessed.
 
 The tool cannot query FACEIT's private, account-specific enforcement wave, inspect FACEIT's server-side attestation decision, or guarantee that a player will be admitted to a match. It provides a local readiness estimate only.
-
-## Run
-
-1. Install Python 3.10+ for Windows.
-2. Double-click `RUN_IVX.bat`.
-3. Click **RUN FULL SYSTEM SCAN**.
-4. Export the report if you need help troubleshooting.
-
-Run as a normal user first. If Windows blocks a specific query, its result may be shown as unknown. Do not run random scripts as administrator just to turn an unknown result green.
 
 ## BIOS update detection
 
