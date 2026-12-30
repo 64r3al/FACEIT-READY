@@ -31,9 +31,9 @@ The overall summary is intentionally not a single eligibility score. Several con
 - Never read, export, or store BitLocker recovery keys. A report may only state protection status and remind the user to keep recovery access available.
 - Use UNKNOWN when evidence is unavailable or ambiguous.
 - Do not silently suppress all scanner errors; individual queries should fail independently.
-- Reports are local. Nothing is uploaded automatically. Users must review privacy-sensitive data before sharing.
+- Reports are local. Nothing is uploaded automatically. The export UI redacts computer name, CPU, motherboard, BIOS and system-disk identifiers by default; users can explicitly opt out after reviewing the preview.
 - No single result is a substitute for FACEIT's own checker, current official policy, or support confirmation.
 
 ## Release gate
 
-A green CI build proves source syntax, scanner contract tests, PowerShell parser acceptance, and packaging only. It does not prove correct behavior on every motherboard/firmware combination. Before a public stable release, test on clean Windows 10/11 systems, UEFI and Legacy installations, TPM absent/present/not-ready cases, BitLocker on/off, and multiple Intel/AMD board families. Record exact hardware, Windows build, expected result, actual result, and whether the app required elevation.
+A green CI build proves Python syntax, scanner contract tests, offscreen UI smoke tests, PowerShell parser acceptance, execution of the scanner on the hosted Windows runner with JSON validation, and packaging. It does not prove correct behavior on every motherboard/firmware combination. Before a public stable release, test on clean Windows 10/11 systems, UEFI and Legacy installations, TPM absent/present/not-ready cases, BitLocker on/off, and multiple Intel/AMD board families. Record exact hardware, Windows build, expected result, actual result, and whether the app required elevation.
