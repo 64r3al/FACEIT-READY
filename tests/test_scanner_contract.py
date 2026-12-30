@@ -10,12 +10,12 @@ class ScannerContractTests(unittest.TestCase):
         for token in ('schema_version=2','generated=','system=$system','checks=$checks','ConvertTo-Json -Depth 8 -Compress'):
             with self.subTest(token=token): self.assertIn(token, SCANNER)
     def test_tpm_attestation_and_storage_are_not_guessed(self):
-        self.assertIn(\"$checks['TPM Attestation']=Result 'UNKNOWN'\", SCANNER)
-        self.assertIn(\"$checks['TPM Storage']=Result 'UNKNOWN'\", SCANNER)
+        self.assertIn("$checks['TPM Attestation']=Result 'UNKNOWN'", SCANNER)
+        self.assertIn("$checks['TPM Storage']=Result 'UNKNOWN'", SCANNER)
         self.assertIn('Inspect tpm.msc', SCANNER)
     def test_iommu_is_not_inferred_from_cpu_virtualization(self):
-        self.assertIn(\"$checks['CPU virtualization']\", SCANNER)
-        self.assertIn(\"$checks['IOMMU / DMA']\", SCANNER)
+        self.assertIn("$checks['CPU virtualization']", SCANNER)
+        self.assertIn("$checks['IOMMU / DMA']", SCANNER)
         self.assertIn('does not prove FACEIT enforcement', SCANNER)
     def test_windows_10_is_not_hard_failed_by_os_name(self):
         self.assertIn('Do not automatically classify Windows 10 as unsupported', SCANNER)
