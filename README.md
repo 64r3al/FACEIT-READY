@@ -13,6 +13,7 @@ A read-only Windows desktop diagnostic assistant for local security and hardware
 - Separate TPM Attestation and TPM Storage checks, deliberately marked UNKNOWN until the user verifies the named states in Windows TPM Management (tpm.msc).
 - Selectable check details, safety guidance, official FACEIT references and diagnostic export (JSON / Markdown).
 - AI handoff is manual: export, review, and attach the report yourself. No automatic upload or external AI API.
+- Diagnostic exports redact computer name, CPU, motherboard, BIOS and system-disk identifiers by default; users can preview and opt out.
 - Read-only PowerShell scanner with per-query error handling and a versioned JSON report contract.
 
 ## Interpret results correctly
@@ -48,7 +49,7 @@ py -3 -m py_compile app.py
 py -3 -m unittest discover -s tests -v
 ```
 
-On Windows, run BUILD_EXE.bat to create the unpacked PyInstaller app under dist/IVX-FACEIT-READY/. Keep the _internal folder and scanner resources together. GitHub Actions also runs Python syntax validation, scanner contract tests, PowerShell parser validation and a Windows packaging build on pushes/pull requests.
+On Windows, run BUILD_EXE.bat to create the unpacked PyInstaller app under dist/IVX-FACEIT-READY/. Keep the _internal folder and scanner resources together. GitHub Actions also runs Python syntax validation, scanner contract tests, offscreen UI smoke tests, PowerShell parser validation, a real scanner execution/JSON smoke test on Windows, and a Windows packaging build on pushes/pull requests.
 
 A successful CI run verifies syntax, the scanner contract, PowerShell parsing and packaging. It does not establish hardware correctness across all motherboard/firmware combinations. Before a stable public release, validate on clean Windows 10/11 machines, UEFI/Legacy configurations, TPM present/absent/not-ready, BitLocker on/off and multiple Intel/AMD board families. See [the diagnostic model and release gate](docs/diagnostic-model.md).
 
