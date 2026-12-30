@@ -35,7 +35,12 @@ class Scanner(QThread):
    p=subprocess.run(["powershell.exe","-NoLogo","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(SCANNER)],capture_output=True,text=True,timeout=100,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
    if p.returncode: raise RuntimeError((p.stderr or p.stdout or "Scanner failed")[-3000:])
    d=json.loads(p.stdout.strip())
-   if not isinstance(d.get("checks"),dict): raise ValueError("Unexpected report format")
+   if d.get("schema_version")!=2: raise ValueError("Unsupported scanner report version")
+   if not isinstance(d.get("checks"),dict): raise ValueError("Unexpected report format: checks must be an object")
+   allowed={"PASS","FAIL","WARN","UNKNOWN","INFO"}
+   for name,result in d["checks"].items():
+    if not isinstance(result,dict) or result.get("status") not in allowed or not isinstance(result.get("detail"),str):
+     raise ValueError(f"Invalid scanner result for {name}")
    self.success.emit(d)
   except Exception as e:self.failure.emit(str(e))
 class Card(QFrame):
@@ -70,7 +75,7 @@ class App(QMainWindow):
    q=QPushButton("↗   "+title); q.setObjectName("action"); q.clicked.connect(fn); bv.addWidget(q)
   bv.addStretch(); row.addWidget(b,2); v.addLayout(row,1); return p
  def checks(self):
-  p=QWidget(); v=QVBoxLayout(p); v.setContentsMargins(0,0,0,0); v.setSpacing(13); v.addWidget(self.heading("Security checks","Select a check to understand its result, confidence and safest next step.")); split=QSplitter()
+  p=QWidget(); v=QVBoxLayout(p); v.setContentsMargins(0,0,0,0); v.setSpacing(13); v.addWidget(self.heading("Security checks","Select a check to understand its result, confidence and safest next step.")); self.check_filter=QLineEdit(); self.check_filter.setPlaceholderText("Search checks by name, result or detail…"); self.check_filter.textChanged.connect(self.filter_checks); v.addWidget(self.check_filter); split=QSplitter()
   self.table=QTableWidget(0,3); self.table.setHorizontalHeaderLabels(["CHECK","RESULT","DETAIL"]); self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents); self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents); self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch); self.table.verticalHeader().hide(); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.itemSelectionChanged.connect(self.select)
   detail=Card(); d=QVBoxLayout(detail); d.setContentsMargins(20,20,20,20); self.dt=self.lbl("Select a check","detailTitle"); self.ds=self.lbl("WAITING FOR SCAN","eyebrow"); self.dw=self.lbl("Choose an item in the table to inspect its meaning and recommended next step.","body"); self.dw.setWordWrap(True); self.dn=self.lbl("","body"); self.dn.setWordWrap(True); link=QPushButton("↗  Open official guidance"); link.setObjectName("ghost"); link.clicked.connect(self.open_guide); d.addWidget(self.dt); d.addWidget(self.ds); d.addSpacing(12); d.addWidget(self.lbl("WHAT THIS MEANS","eyebrow")); d.addWidget(self.dw); d.addSpacing(10); d.addWidget(self.lbl("SAFEST NEXT STEP","eyebrow")); d.addWidget(self.dn); d.addStretch(); d.addWidget(link); split.addWidget(self.table); split.addWidget(detail); split.setSizes([650,430]); v.addWidget(split,1); v.addWidget(self.lbl("IMPORTANT  •  UNKNOWN IS NOT A FAILURE. IOMMU MAY REQUIRE MOTHERBOARD-MANUAL VERIFICATION.","note")); return p
  def guidance(self):
@@ -120,6 +125,11 @@ class App(QMainWindow):
  def failed(self,msg):
   self.scan.setEnabled(True); self.scan.setText("▶   Retry diagnostic"); self.connection.setText("●  SCAN ERROR"); QMessageBox.critical(self,"Diagnostic could not finish",msg)
  def color(self,s):return {"PASS":GREEN,"FAIL":RED,"WARN":AMBER,"UNKNOWN":MUTED,"INFO":BLUE}.get(s,MUTED)
+ def filter_checks(self,text):
+  query=text.strip().casefold()
+  for row in range(self.table.rowCount()):
+   haystack=" ".join(self.table.item(row,col).text() if self.table.item(row,col) else "" for col in range(self.table.columnCount())).casefold()
+   self.table.setRowHidden(row,bool(query) and query not in haystack)
  def select(self):
   r=self.table.currentRow()
   if r<0:return
