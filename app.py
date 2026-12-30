@@ -87,7 +87,7 @@ class App(QMainWindow):
  def exports(self):
   p=QWidget(); v=QVBoxLayout(p); v.setContentsMargins(0,0,0,0); v.setSpacing(14); v.addWidget(self.heading("Export diagnostics","Create a local report, review what it contains, then choose whether to share it with your AI assistant or support person."))
   c=Card(); cv=QVBoxLayout(c); cv.setContentsMargins(19,17,19,17); cv.addWidget(self.lbl("YOUR DATA STAYS YOURS","greenTag")); cv.addWidget(QLabel("Nothing uploads automatically. Reports may include computer name, Windows version, CPU, motherboard, BIOS details and security state. Review before sharing.")); v.addWidget(c)
-  self.preview=QTextEdit(); self.preview.setReadOnly(True); self.preview.setPlaceholderText("Run a scan to preview your report."); v.addWidget(self.preview,1); row=QHBoxLayout(); self.export_buttons=[]
+  self.redact=QCheckBox("Redact computer name and hardware identifiers in exports (recommended)"); self.redact.setChecked(True); self.redact.stateChanged.connect(self.refresh_preview); v.addWidget(self.redact); self.preview=QTextEdit(); self.preview.setReadOnly(True); self.preview.setPlaceholderText("Run a scan to preview your report."); v.addWidget(self.preview,1); row=QHBoxLayout(); self.export_buttons=[]
   for text,fn,obj in [("↓  Export JSON",lambda:self.export("json"),"primary"),("↓  Export AI handoff (.md)",lambda:self.export("md"),"action"),("Copy AI prompt",self.copy_prompt,"action"),("Open ChatGPT",lambda:self.url("https://chatgpt.com/"),"ghost")]:
    b=QPushButton(text); b.setObjectName(obj); b.clicked.connect(fn); b.setEnabled(False); self.export_buttons.append(b); row.addWidget(b)
   v.addLayout(row); note=self.lbl("AI HANDOFF  /  Export the Markdown file, open your preferred AI, attach it yourself, and ask for step-by-step help. This app does not connect to or upload to an AI service.","note"); note.setWordWrap(True); v.addWidget(note); return p
@@ -126,9 +126,18 @@ class App(QMainWindow):
   name=self.table.item(r,0).text(); self.selected=name; result=self.data["checks"].get(name,{}); title,what,nextstep,url=GUIDES.get(name,(name,"No explanation available.","Read official guidance.",FAQ)); self.dt.setText(title); self.ds.setText(result.get("status","UNKNOWN")+"  /  "+result.get("detail","")); self.ds.setStyleSheet("color:"+self.color(result.get("status","UNKNOWN"))); self.dw.setText(what); self.dn.setText(nextstep)
  def open_guide(self):
   if self.selected:self.url(GUIDES.get(self.selected,("","","",FAQ))[3])
+ def report_data(self):
+  if not self.data:return {}
+  d=json.loads(json.dumps(self.data))
+  if hasattr(self,"redact") and self.redact.isChecked():
+   for key in ["Computer","CPU","Motherboard","BIOSVersion","BIOSDate","SystemDisk"]:
+    if key in d.get("system",{}):d["system"][key]="[REDACTED]"
+  return d
+ def refresh_preview(self):
+  if self.data and hasattr(self,"preview"):self.preview.setPlainText(self.markdown())
  def markdown(self):
   if not self.data:return ""
-  d=self.data; lines=["# IVX FACEIT READY — Diagnostic handoff","",f"Generated: {d.get('generated','Unknown')}","","> Local diagnostic estimate only, not FACEIT approval. Unknown results are not failures. Review privacy-sensitive fields before sharing.","","## System"]
+  d=self.report_data(); lines=["# IVX FACEIT READY — Diagnostic handoff","",f"Generated: {d.get('generated','Unknown')}","","> Local diagnostic estimate only, not FACEIT approval. Unknown results are not failures. Review privacy-sensitive fields before sharing.","","## System"]
   for k,val in d.get("system",{}).items():lines.append(f"- **{k}:** {val}")
   lines+=["","## Checks"]
   for k,val in d.get("checks",{}).items():lines.append(f"- **{k} — {val.get('status','UNKNOWN')}:** {val.get('detail','')}")
@@ -141,7 +150,7 @@ class App(QMainWindow):
   ext="json" if kind=="json" else "md"; path,_=QFileDialog.getSaveFileName(self,"Save diagnostic report",f"IVX_FACEIT_READY_{datetime.now():%Y%m%d_%H%M}.{ext}","JSON (*.json)" if ext=="json" else "Markdown (*.md)")
   if not path:return
   try:
-   Path(path).write_text(json.dumps(self.data,indent=2,ensure_ascii=False) if ext=="json" else self.markdown(),encoding="utf-8"); QMessageBox.information(self,"Exported","Saved locally. Review the report before sharing.")
+   Path(path).write_text(json.dumps(self.report_data(),indent=2,ensure_ascii=False) if ext=="json" else self.markdown(),encoding="utf-8"); QMessageBox.information(self,"Exported","Saved locally. Review the report before sharing.")
   except Exception as e:QMessageBox.critical(self,"Export failed",str(e))
  def copy_prompt(self):
   QApplication.clipboard().setText("I am sharing my IVX FACEIT READY diagnostic report. Explain each finding safely, distinguish PASS/FAIL/WARN/UNKNOWN, and give hardware-specific next steps. Do not recommend risky changes without verifying exact hardware and official instructions."); QMessageBox.information(self,"Copied","Prompt copied. Attach the exported report yourself.")
