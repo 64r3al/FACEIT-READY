@@ -2,6 +2,8 @@ name: Validate and build Windows app
 
 on:
   push:
+    branches: [main, "feat/**"]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -9,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-build:
+  validate-and-build:
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -19,9 +21,59 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt pyinstaller
-      - name: Check Python syntax
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Validate Python syntax
         run: python -m py_compile app.py
+      - name: Run scanner contract tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate Windows PowerShell 5.1 parser
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scanner\scan.ps1", [ref]$tokens, [ref]$errors) > $null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+            exit 1
+          }
+      - name: Execute scanner under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $raw = & .\scanner\scan.ps1
+          if (-not $raw) { throw 'Windows PowerShell 5.1 scanner returned no JSON.' }
+          $report = ($raw -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+          if ($report.schema_version -ne 2) { throw 'Unexpected scanner schema version under Windows PowerShell 5.1.' }
+          if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Attestation')) { throw 'TPM Attestation result missing.' }
+          if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Storage')) { throw 'TPM Storage result missing.' }
+          foreach ($entry in $report.checks.PSObject.Properties) {
+            if ($entry.Value.status -notin @('PASS','FAIL','WARN','UNKNOWN','INFO')) { throw "Invalid status for $($entry.Name)." }
+          }
+      - name: Validate PowerShell 7 parser
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scanner/scan.ps1", [ref]$tokens, [ref]$errors) > $null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+            exit 1
+          }
+      - name: Execute scanner under PowerShell 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $raw = & ./scanner/scan.ps1
+          if (-not $raw) { throw 'PowerShell 7 scanner returned no JSON.' }
+          $report = ($raw -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+          if ($report.schema_version -ne 2) { throw 'Unexpected scanner schema version under PowerShell 7.' }
+          if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Attestation')) { throw 'TPM Attestation result missing.' }
+          if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Storage')) { throw 'TPM Storage result missing.' }
+          foreach ($entry in $report.checks.PSObject.Properties) {
+            if ($entry.Value.status -notin @('PASS','FAIL','WARN','UNKNOWN','INFO')) { throw "Invalid status for $($entry.Name)." }
+          }
       - name: Build Windows application
         run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name IVX-FACEIT-READY --add-data "scanner;scanner" app.py
       - name: Upload Windows build

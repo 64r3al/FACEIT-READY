@@ -15,9 +15,13 @@ BG="#080D14"; SIDE="#0B121C"; PANEL="#101A27"; PANEL2="#142232"; LINE="#203247";
 GUIDES={
 "Windows":("Windows version","FACEIT's OS support policy can change. A local scan cannot see your account's enforcement wave.","Read the current FACEIT requirements. Do not reinstall Windows based on this result alone.",FAQ),
 "TPM 2.0":("Trusted Platform Module","TPM 2.0 provides hardware-backed measurements used by the secure boot and attestation chain.","Open tpm.msc. Confirm the TPM is ready and Specification Version is 2.0. If absent, check your exact motherboard manual for Intel PTT or AMD fTPM. Do not change firmware settings blindly.",FACEIT),
+"TPM Attestation":("TPM attestation readiness","FACEIT asks users to confirm TPM Attestation status in Windows TPM Management. A ready TPM does not prove attestation is ready.","Open tpm.msc and inspect Attestation status. Record the exact status or error; do not clear the TPM as a troubleshooting shortcut.",FACEIT),
+"TPM Storage":("TPM storage readiness","FACEIT asks users to confirm TPM Storage status separately from TPM readiness.","Open tpm.msc and inspect Storage status. Do not clear, initialize or reset the TPM without official, hardware-specific guidance and a recovery plan.",FACEIT),
+"System disk layout":("Windows system disk layout","UEFI boot and disk partition style are related but separate facts. Legacy/MBR conversions can create boot and recovery risks.","Review the reported partition style. Do not convert a disk as part of troubleshooting; verify backups, BitLocker recovery access and exact Microsoft instructions first.",FACEIT),
+"BitLocker status":("BitLocker protection","Firmware changes can trigger BitLocker recovery. The scanner never reads or stores recovery keys.","Before any firmware change, make sure you personally can access your BitLocker recovery key. Never share it in a diagnostic report.",FAQ),
 "UEFI":("UEFI boot mode","Secure Boot requires a supported UEFI boot configuration. Legacy boot and MBR disks can complicate conversion.","Open msinfo32 and check BIOS Mode. If Legacy, stop and verify the system disk layout before considering any conversion. Never run conversion commands blindly.",FACEIT),
 "Secure Boot":("Secure Boot","Secure Boot verifies trusted boot components and is a core FACEIT security requirement.","In msinfo32, check Secure Boot State. If Off, first confirm UEFI mode and consult the exact motherboard instructions. Keep BitLocker recovery information available before firmware changes.",FACEIT),
-"Virtualization":("CPU virtualization","Intel VT-x, VT-d, AMD SVM and AMD-Vi are distinct capabilities. One Windows flag cannot prove every firmware feature.","Check the CPU and motherboard manuals. Distinguish CPU virtualization from IOMMU. This app will not change BIOS settings.",IOMMU),
+"CPU virtualization":("CPU virtualization","Intel VT-x, VT-d, AMD SVM and AMD-Vi are distinct capabilities. One Windows flag cannot prove every firmware feature.","Check the CPU and motherboard manuals. Distinguish CPU virtualization from IOMMU. This app will not change BIOS settings.",IOMMU),
 "VBS":("Virtualization-Based Security","VBS uses the Windows hypervisor to isolate security features. FACEIT pairs VBS with IOMMU for stronger DMA protection.","Review Windows Security and FACEIT guidance. A configured state is not the same as a running state. Do not enable hypervisor features automatically.",FAQ),
 "Memory Integrity":("Memory Integrity / HVCI","Memory Integrity uses virtualization-based security to protect kernel-mode code integrity. It is related to, but not identical to, VBS.","Open Windows Security → Device security → Core isolation details. Review incompatible-driver warnings before changing anything. Do not remove drivers automatically.",FAQ),
 "IOMMU / DMA":("IOMMU / Kernel DMA Protection","Windows capability signals do not prove that FACEIT's complete IOMMU enforcement condition is satisfied.","Find your exact motherboard model and verify Intel VT-d or AMD-Vi/IOMMU in its official manual. Treat UNKNOWN as unverified, not failed.",IOMMU),
@@ -31,7 +35,12 @@ class Scanner(QThread):
    p=subprocess.run(["powershell.exe","-NoLogo","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(SCANNER)],capture_output=True,text=True,timeout=100,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
    if p.returncode: raise RuntimeError((p.stderr or p.stdout or "Scanner failed")[-3000:])
    d=json.loads(p.stdout.strip())
-   if not isinstance(d.get("checks"),dict): raise ValueError("Unexpected report format")
+   if d.get("schema_version")!=2: raise ValueError("Unsupported scanner report version")
+   if not isinstance(d.get("checks"),dict): raise ValueError("Unexpected report format: checks must be an object")
+   allowed={"PASS","FAIL","WARN","UNKNOWN","INFO"}
+   for name,result in d["checks"].items():
+    if not isinstance(result,dict) or result.get("status") not in allowed or not isinstance(result.get("detail"),str):
+     raise ValueError(f"Invalid scanner result for {name}")
    self.success.emit(d)
   except Exception as e:self.failure.emit(str(e))
 class Card(QFrame):
@@ -66,7 +75,7 @@ class App(QMainWindow):
    q=QPushButton("↗   "+title); q.setObjectName("action"); q.clicked.connect(fn); bv.addWidget(q)
   bv.addStretch(); row.addWidget(b,2); v.addLayout(row,1); return p
  def checks(self):
-  p=QWidget(); v=QVBoxLayout(p); v.setContentsMargins(0,0,0,0); v.setSpacing(13); v.addWidget(self.heading("Security checks","Select a check to understand its result, confidence and safest next step.")); split=QSplitter()
+  p=QWidget(); v=QVBoxLayout(p); v.setContentsMargins(0,0,0,0); v.setSpacing(13); v.addWidget(self.heading("Security checks","Select a check to understand its result, confidence and safest next step.")); self.check_filter=QLineEdit(); self.check_filter.setPlaceholderText("Search checks by name, result or detail…"); self.check_filter.textChanged.connect(self.filter_checks); v.addWidget(self.check_filter); split=QSplitter()
   self.table=QTableWidget(0,3); self.table.setHorizontalHeaderLabels(["CHECK","RESULT","DETAIL"]); self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents); self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents); self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch); self.table.verticalHeader().hide(); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.itemSelectionChanged.connect(self.select)
   detail=Card(); d=QVBoxLayout(detail); d.setContentsMargins(20,20,20,20); self.dt=self.lbl("Select a check","detailTitle"); self.ds=self.lbl("WAITING FOR SCAN","eyebrow"); self.dw=self.lbl("Choose an item in the table to inspect its meaning and recommended next step.","body"); self.dw.setWordWrap(True); self.dn=self.lbl("","body"); self.dn.setWordWrap(True); link=QPushButton("↗  Open official guidance"); link.setObjectName("ghost"); link.clicked.connect(self.open_guide); d.addWidget(self.dt); d.addWidget(self.ds); d.addSpacing(12); d.addWidget(self.lbl("WHAT THIS MEANS","eyebrow")); d.addWidget(self.dw); d.addSpacing(10); d.addWidget(self.lbl("SAFEST NEXT STEP","eyebrow")); d.addWidget(self.dn); d.addStretch(); d.addWidget(link); split.addWidget(self.table); split.addWidget(detail); split.setSizes([650,430]); v.addWidget(split,1); v.addWidget(self.lbl("IMPORTANT  •  UNKNOWN IS NOT A FAILURE. IOMMU MAY REQUIRE MOTHERBOARD-MANUAL VERIFICATION.","note")); return p
  def guidance(self):
@@ -83,7 +92,7 @@ class App(QMainWindow):
  def exports(self):
   p=QWidget(); v=QVBoxLayout(p); v.setContentsMargins(0,0,0,0); v.setSpacing(14); v.addWidget(self.heading("Export diagnostics","Create a local report, review what it contains, then choose whether to share it with your AI assistant or support person."))
   c=Card(); cv=QVBoxLayout(c); cv.setContentsMargins(19,17,19,17); cv.addWidget(self.lbl("YOUR DATA STAYS YOURS","greenTag")); cv.addWidget(QLabel("Nothing uploads automatically. Reports may include computer name, Windows version, CPU, motherboard, BIOS details and security state. Review before sharing.")); v.addWidget(c)
-  self.preview=QTextEdit(); self.preview.setReadOnly(True); self.preview.setPlaceholderText("Run a scan to preview your report."); v.addWidget(self.preview,1); row=QHBoxLayout(); self.export_buttons=[]
+  self.redact=QCheckBox("Redact computer name and hardware identifiers in exports (recommended)"); self.redact.setChecked(True); self.redact.stateChanged.connect(self.refresh_preview); v.addWidget(self.redact); self.preview=QTextEdit(); self.preview.setReadOnly(True); self.preview.setPlaceholderText("Run a scan to preview your report."); v.addWidget(self.preview,1); row=QHBoxLayout(); self.export_buttons=[]
   for text,fn,obj in [("↓  Export JSON",lambda:self.export("json"),"primary"),("↓  Export AI handoff (.md)",lambda:self.export("md"),"action"),("Copy AI prompt",self.copy_prompt,"action"),("Open ChatGPT",lambda:self.url("https://chatgpt.com/"),"ghost")]:
    b=QPushButton(text); b.setObjectName(obj); b.clicked.connect(fn); b.setEnabled(False); self.export_buttons.append(b); row.addWidget(b)
   v.addLayout(row); note=self.lbl("AI HANDOFF  /  Export the Markdown file, open your preferred AI, attach it yourself, and ask for step-by-step help. This app does not connect to or upload to an AI service.","note"); note.setWordWrap(True); v.addWidget(note); return p
@@ -95,11 +104,12 @@ class App(QMainWindow):
   if self.scanner and self.scanner.isRunning():return
   self.scan.setEnabled(False); self.scan.setText("SCANNING  •  PLEASE WAIT"); self.connection.setText("●  SCAN IN PROGRESS"); self.scanner=Scanner(); self.scanner.success.connect(self.scanned); self.scanner.failure.connect(self.failed); self.scanner.start()
  def scanned(self,data):
-  self.data=data; self.scan.setEnabled(True); self.scan.setText("↻   Run scan again"); self.connection.setText("●  LOCAL SCAN COMPLETE"); checks=data.get("checks",{}); counts={s:sum(1 for x in checks.values() if x.get("status")==s) for s in ["PASS","FAIL","WARN","UNKNOWN"]}
-  for k,val in counts.items():self.stats[k].setText(str(val))
-  self.summary.setText(f"{len(checks)} checks returned.\n\n{counts['PASS']} verified  •  {counts['FAIL']} issues  •  {counts['WARN']} review  •  {counts['UNKNOWN']} unknown.\n\nLocal estimate only; not FACEIT approval.")
+  self.data=data; self.scan.setEnabled(True); self.scan.setText("↻   Run scan again"); self.connection.setText("●  LOCAL SCAN COMPLETE"); checks=data.get("checks",{}); counts={s:sum(1 for x in checks.values() if x.get("status")==s) for s in ["PASS","FAIL","WARN","UNKNOWN","INFO"]}
+  for k,val in counts.items():
+   if k in self.stats:self.stats[k].setText(str(val))
+  self.summary.setText(f"{len(checks)} checks returned.\n\n{counts['PASS']} verified  •  {counts['FAIL']} issues  •  {counts['WARN']} review  •  {counts['UNKNOWN']} unknown  •  {counts['INFO']} informational.\n\nLocal estimate only; not FACEIT approval.")
   self.timestamp.setText("LAST SCAN  /  "+str(data.get("generated",datetime.now().isoformat()))); self.table.setRowCount(0)
-  for name in ["Windows","TPM 2.0","UEFI","Secure Boot","Virtualization","VBS","Memory Integrity","IOMMU / DMA","Motherboard","BIOS"]:
+  for name in checks.keys():
    x=checks.get(name)
    if not x:continue
    r=self.table.rowCount(); self.table.insertRow(r)
@@ -115,18 +125,34 @@ class App(QMainWindow):
  def failed(self,msg):
   self.scan.setEnabled(True); self.scan.setText("▶   Retry diagnostic"); self.connection.setText("●  SCAN ERROR"); QMessageBox.critical(self,"Diagnostic could not finish",msg)
  def color(self,s):return {"PASS":GREEN,"FAIL":RED,"WARN":AMBER,"UNKNOWN":MUTED,"INFO":BLUE}.get(s,MUTED)
+ def filter_checks(self,text):
+  query=text.strip().casefold()
+  for row in range(self.table.rowCount()):
+   haystack=" ".join(self.table.item(row,col).text() if self.table.item(row,col) else "" for col in range(self.table.columnCount())).casefold()
+   self.table.setRowHidden(row,bool(query) and query not in haystack)
  def select(self):
   r=self.table.currentRow()
   if r<0:return
   name=self.table.item(r,0).text(); self.selected=name; result=self.data["checks"].get(name,{}); title,what,nextstep,url=GUIDES.get(name,(name,"No explanation available.","Read official guidance.",FAQ)); self.dt.setText(title); self.ds.setText(result.get("status","UNKNOWN")+"  /  "+result.get("detail","")); self.ds.setStyleSheet("color:"+self.color(result.get("status","UNKNOWN"))); self.dw.setText(what); self.dn.setText(nextstep)
  def open_guide(self):
   if self.selected:self.url(GUIDES.get(self.selected,("","","",FAQ))[3])
+ def report_data(self):
+  if not self.data:return {}
+  d=json.loads(json.dumps(self.data))
+  if hasattr(self,"redact") and self.redact.isChecked():
+   for key in ["Computer","CPU","Motherboard","BIOSVersion","BIOSDate","SystemDisk"]:
+    if key in d.get("system",{}):d["system"][key]="[REDACTED]"
+  return d
+ def refresh_preview(self):
+  if self.data and hasattr(self,"preview"):self.preview.setPlainText(self.markdown())
  def markdown(self):
   if not self.data:return ""
-  d=self.data; lines=["# IVX FACEIT READY — Diagnostic handoff","",f"Generated: {d.get('generated','Unknown')}","","> Local diagnostic estimate only, not FACEIT approval. Unknown results are not failures. Review privacy-sensitive fields before sharing.","","## System"]
+  d=self.report_data(); lines=["# IVX FACEIT READY — Diagnostic handoff","",f"Generated: {d.get('generated','Unknown')}","","> Local diagnostic estimate only, not FACEIT approval. Unknown results are not failures. Review privacy-sensitive fields before sharing.","","## System"]
   for k,val in d.get("system",{}).items():lines.append(f"- **{k}:** {val}")
   lines+=["","## Checks"]
   for k,val in d.get("checks",{}).items():lines.append(f"- **{k} — {val.get('status','UNKNOWN')}:** {val.get('detail','')}")
+  lines+=["","## Scanner limitations"]
+  for item in d.get("limitations",[]):lines.append(f"- {item}")
   lines+=["","## Safe AI request","Explain this report in plain language. Separate confirmed failures from warnings and unknowns. Give me safe, hardware-specific next steps. Do not recommend registry edits, driver removal, firmware flashing, boot conversion or BIOS changes without verifying exact hardware and official instructions. Identify findings that require FACEIT confirmation.","",f"- FACEIT setup: {FACEIT}",f"- FACEIT FAQ: {FAQ}",f"- IOMMU / DMA: {IOMMU}",f"- Project: {GITHUB}","","Created by IVX."]
   return "\n".join(lines)
  def export(self,kind):
@@ -134,7 +160,7 @@ class App(QMainWindow):
   ext="json" if kind=="json" else "md"; path,_=QFileDialog.getSaveFileName(self,"Save diagnostic report",f"IVX_FACEIT_READY_{datetime.now():%Y%m%d_%H%M}.{ext}","JSON (*.json)" if ext=="json" else "Markdown (*.md)")
   if not path:return
   try:
-   Path(path).write_text(json.dumps(self.data,indent=2,ensure_ascii=False) if ext=="json" else self.markdown(),encoding="utf-8"); QMessageBox.information(self,"Exported","Saved locally. Review the report before sharing.")
+   Path(path).write_text(json.dumps(self.report_data(),indent=2,ensure_ascii=False) if ext=="json" else self.markdown(),encoding="utf-8"); QMessageBox.information(self,"Exported","Saved locally. Review the report before sharing.")
   except Exception as e:QMessageBox.critical(self,"Export failed",str(e))
  def copy_prompt(self):
   QApplication.clipboard().setText("I am sharing my IVX FACEIT READY diagnostic report. Explain each finding safely, distinguish PASS/FAIL/WARN/UNKNOWN, and give hardware-specific next steps. Do not recommend risky changes without verifying exact hardware and official instructions."); QMessageBox.information(self,"Copied","Prompt copied. Attach the exported report yourself.")
