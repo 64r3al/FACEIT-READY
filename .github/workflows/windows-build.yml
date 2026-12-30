@@ -28,6 +28,19 @@ jobs:
         run: python -m py_compile app.py
       - name: Run scanner contract tests
         run: python -m unittest discover -s tests -v
+      - name: Execute read-only scanner smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $raw = & ./scanner/scan.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Scanner process returned a non-zero exit code.' }
+          $report = ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if ($report.schema_version -ne 2) { throw 'Unexpected scanner schema version.' }
+          if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Attestation')) { throw 'TPM Attestation result missing.' }
+          if (-not ($report.checks.PSObject.Properties.Name -contains 'TPM Storage')) { throw 'TPM Storage result missing.' }
+          foreach ($entry in $report.checks.PSObject.Properties) {
+            if ($entry.Value.status -notin @('PASS','FAIL','WARN','UNKNOWN','INFO')) { throw "Invalid status for $($entry.Name)." }
+          }
       - name: Validate PowerShell parser
         shell: pwsh
         run: |
